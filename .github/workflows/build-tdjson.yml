@@ -15,7 +15,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y gperf cmake ninja-build ccache libssl-dev zlib1g-dev unzip perl make
+          sudo apt-get install -y gperf cmake ninja-build ccache libssl-dev zlib1g-dev unzip perl make php
 
       - name: Setup Android NDK
         uses: android-actions/setup-android@v3
@@ -41,12 +41,30 @@ jobs:
             --openssldir="$RUNNER_TEMP/openssl-arm64/ssl"
           make -j$(nproc)
           make install_sw
-          ls -la "$RUNNER_TEMP/openssl-arm64/lib"
 
       - name: Checkout TDLib
         run: |
           REF="${{ github.event.inputs.td_ref || 'master' }}"
           git clone --depth 1 --branch "$REF" https://github.com/tdlib/td.git td_src || git clone --depth 1 https://github.com/tdlib/td.git td_src
+
+      - name: Generate TDLib cross-compiling sources on host
+        run: |
+          set -e
+          NINJA_BIN=$(command -v ninja || find /usr/local/lib/android/sdk/cmake "$ANDROID_HOME/cmake" -name ninja 2>/dev/null | head -n 1 || true)
+          test -n "$NINJA_BIN"
+
+          cmake -S td_src -B td_build_host -G Ninja \
+            -DCMAKE_MAKE_PROGRAM="$NINJA_BIN" \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build td_build_host --target prepare_cross_compiling -j$(nproc)
+
+          cmake -S td_src -B td_build_host -G Ninja \
+            -DCMAKE_MAKE_PROGRAM="$NINJA_BIN" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DTD_ENABLE_JNI=ON
+          cmake --build td_build_host --target tl_generate_common -j$(nproc) || true
+
+          ls -la td_src/tdutils/generate/auto/mime_type_to_extension.cpp
 
       - name: Configure and build tdjson for arm64-v8a
         run: |
