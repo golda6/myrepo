@@ -29,11 +29,22 @@ jobs:
           git clone --depth 1 --branch "$REF" https://github.com/tdlib/td.git td_src || git clone --depth 1 https://github.com/tdlib/td.git td_src
 
       - name: Configure and build tdjson for arm64-v8a
-        env:
-          NDK: $ANDROID_NDK_ROOT
         run: |
+          set -e
+          NDK_DIR="${ANDROID_NDK_ROOT:-${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}}"
+          if [ -z "$NDK_DIR" ] || [ ! -f "$NDK_DIR/build/cmake/android.toolchain.cmake" ]; then
+            NDK_DIR=$(find /usr/local/lib/android/sdk/ndk "$ANDROID_HOME/ndk" "$ANDROID_SDK_ROOT/ndk" -maxdepth 1 -mindepth 1 2>/dev/null | sort -V | tail -n 1 || true)
+          fi
+          echo "Using NDK_DIR=$NDK_DIR"
+          test -f "$NDK_DIR/build/cmake/android.toolchain.cmake"
+
+          NINJA_BIN=$(command -v ninja || find /usr/local/lib/android/sdk/cmake "$ANDROID_HOME/cmake" -name ninja 2>/dev/null | head -n 1 || true)
+          echo "Using NINJA_BIN=$NINJA_BIN"
+          test -n "$NINJA_BIN"
+
           cmake -S td_src -B td_build_arm64 -G Ninja \
-            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DCMAKE_MAKE_PROGRAM="$NINJA_BIN" \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK_DIR/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=arm64-v8a \
             -DANDROID_PLATFORM=android-24 \
             -DCMAKE_BUILD_TYPE=Release \
