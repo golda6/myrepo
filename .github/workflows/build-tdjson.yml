@@ -21,7 +21,7 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           packages: "ndk;27.0.12077973"
-          ndk-version: "27.0.12077973"
+          accept-android-sdk-licenses: true
 
       - name: Build OpenSSL for android-arm64
         run: |
@@ -30,6 +30,7 @@ jobs:
           if [ -z "$NDK_DIR" ] || [ ! -d "$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin" ]; then
             NDK_DIR=$(find /usr/local/lib/android/sdk/ndk "$ANDROID_HOME/ndk" "$ANDROID_SDK_ROOT/ndk" -maxdepth 1 -mindepth 1 2>/dev/null | sort -V | tail -n 1 || true)
           fi
+          test -n "$NDK_DIR"
           export ANDROID_NDK_ROOT="$NDK_DIR"
           export PATH="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
 
@@ -57,6 +58,9 @@ jobs:
           NINJA_BIN=$(command -v ninja || find /usr/local/lib/android/sdk/cmake "$ANDROID_HOME/cmake" -name ninja 2>/dev/null | head -n 1 || true)
           OPENSSL_PREFIX="$RUNNER_TEMP/openssl-arm64"
 
+          test -f "$NDK_DIR/build/cmake/android.toolchain.cmake"
+          test -n "$NINJA_BIN"
+
           cmake -S td_src -B td_build_arm64 -G Ninja \
             -DCMAKE_MAKE_PROGRAM="$NINJA_BIN" \
             -DCMAKE_TOOLCHAIN_FILE="$NDK_DIR/build/cmake/android.toolchain.cmake" \
@@ -73,6 +77,7 @@ jobs:
 
       - name: Locate and inspect libtdjson.so
         run: |
+          set -e
           SO_FILE=$(find td_build_arm64 -name "libtdjson.so" | head -n 1)
           test -n "$SO_FILE"
           mkdir -p artifact_out/arm64-v8a
