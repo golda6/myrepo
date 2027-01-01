@@ -1,0 +1,58 @@
+name: Build libtdjson (arm64-v8a)
+
+on:
+  workflow_dispatch:
+    inputs:
+      td_ref:
+        description: 'TDLib tag or commit (e.g. v1.8.35 or master)'
+        required: false
+        default: 'master'
+
+jobs:
+  build-tdjson:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gperf cmake ninja-build ccache libssl-dev zlib1g-dev unzip
+
+      - name: Setup Android NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "ndk;27.0.12077973"
+          ndk-version: "27.0.12077973"
+
+      - name: Checkout TDLib
+        run: |
+          REF="${{ github.event.inputs.td_ref || 'master' }}"
+          git clone --depth 1 --branch "$REF" https://github.com/tdlib/td.git td_src || git clone --depth 1 https://github.com/tdlib/td.git td_src
+
+      - name: Configure and build tdjson for arm64-v8a
+        env:
+          NDK: $ANDROID_NDK_ROOT
+        run: |
+          cmake -S td_src -B td_build_arm64 -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-24 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DTD_ENABLE_JNI=ON \
+            -DBUILD_SHARED_LIBS=ON
+          cmake --build td_build_arm64 --target tdjson -j$(nproc)
+
+      - name: Locate and inspect libtdjson.so
+        run: |
+          SO_FILE=$(find td_build_arm64 -name "libtdjson.so" | head -n 1)
+          test -n "$SO_FILE"
+          mkdir -p artifact_out/arm64-v8a
+          cp "$SO_FILE" artifact_out/arm64-v8a/libtdjson.so
+          ls -lh artifact_out/arm64-v8a/libtdjson.so
+          nm -D artifact_out/arm64-v8a/libtdjson.so | grep -i "td_create_client_id\|Java_org_drinkless_tdlib" | head -n 20 || true
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: libtdjson-arm64-v8a
+          path: artifact_out/arm64-v8a/libtdjson.so
+          retention-days: 14
